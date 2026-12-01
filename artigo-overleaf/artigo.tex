@@ -1,0 +1,350 @@
+% Artigo no formato SBC
+\documentclass[12pt]{article}
+\usepackage{graphicx,booktabs,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,brazilian]{babel}
+\usepackage{sbc-template}
+\usepackage{lmodern}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{reports/local/hmda_multiano/}}
+\newcommand{\grafico}[3]{\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth,height=.72\textheight,keepaspectratio]{#1}
+\caption{#2}\label{#3}\end{figure}}
+\sloppy
+\title{Raça, etnia e renda da área do imóvel na previsão de decisões de financiamento\\
+Uma análise do HMDA de 2018 a 2025}
+\author{João Gabriel de Faria Beserra\inst{1}, Lucas Alves de Melo Lins\inst{1}}
+\address{Instituto Federal de Educação, Ciência e Tecnologia de São Paulo (IFSP)\\
+Campus Caraguatatuba -- Caraguatatuba, SP, Brasil}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study historical mortgage decisions in the United States using 28,069,206
+valid applications from the 2018--2025 HMDA snapshots. We train incremental
+logistic regression and a block-based forest on pooled data and evaluate four
+input configurations on held-out applications from each year. The full
+logistic model achieved the highest pooled ROC area (0.8165). Adding race
+and ethnicity yielded small gains in this metric and widened predicted denial
+gaps. The observed Black--White denial gap rose from 8.78 to 11.47 percentage
+points between 2018 and 2025, with fluctuations in between. Fixed-profile
+simulations describe model sensitivity.
+\end{abstract}
+
+\begin{resumo}
+Analisamos decisões de financiamento imobiliário dos Estados Unidos em
+28.069.206 pedidos do HMDA de 2018 a 2025 que passaram pelos filtros e
+tinham os 18 campos válidos. Treinamos uma regressão logística incremental
+e uma floresta de árvores em blocos com dados dos oito anos juntos e
+testamos quatro combinações de informações. A regressão com todas as entradas
+obteve a maior área sob a curva ROC (0,8165), medida da capacidade de
+ordenar aprovações acima de recusas. Incluir raça e etnia trouxe ganhos
+pequenos nessa métrica e ampliou a diferença de recusa prevista entre os
+grupos negro e branco. Na decisão registrada, essa diferença passou de 8,78
+para 11,47 pontos percentuais entre 2018 e 2025, com oscilações.
+Simulações com perfis fixos mostram como os modelos reagem a mudanças nas entradas.
+\end{resumo}
+
+\section{Introdução}
+
+Duas pessoas podem declarar a mesma renda, pedir o mesmo valor de
+financiamento e receber decisões diferentes. Para estudar essas diferenças,
+analisamos registros do \textit{Home Mortgage Disclosure Act} (HMDA), que
+reúne dados de pedidos e operações informados por instituições financeiras
+nos Estados Unidos. Usamos as versões anuais congeladas de 2018 a 2025
+do \href{https://ffiec.cfpb.gov/data-publication/snapshot-national-loan-level-dataset/}{portal oficial do FFIEC}
+e seu dicionário de campos~\cite{ffiec:lar}.
+
+O estudo investiga seis perguntas.
+(1) Entre pedidos de pessoas com renda declarada semelhante, quais características distinguem os pedidos aprovados dos recusados?
+(2) Como a inclusão de raça e etnia altera as previsões de recusa entre grupos?
+(3) Em que medida a renda relativa da área do imóvel altera a previsão para um mesmo perfil de solicitação?
+(4) O que muda no desempenho e nas previsões quando analisamos juntos o perfil do pedido, a raça, a etnia e a renda da área?
+(5) Como as diferenças de recusa observadas entre grupos evoluíram de 2018 a 2025?
+(6) Em cada ano, qual foi a diferença de recusa entre os grupos e como ela se compara à diferença prevista pelos modelos?
+
+Trabalhos anteriores estudam decisões de crédito, disparidades e contexto
+local, inclusive por meio de comparações entre perfis semelhantes~\cite{ghoba:2021,zou:2023,koeman:2025}.
+Aqui, as taxas observadas mostram as decisões registradas nos pedidos reais.
+As simulações com cópias das mesmas fichas mostram a resposta dos modelos.
+
+\section{Metodologia}
+\subsection{Seleção dos pedidos e validação}
+
+Cada linha representa um pedido ou uma operação. A mesma pessoa pode aparecer
+em mais de uma linha. Selecionamos compra de residência principal pelos
+campos \texttt{loan\_purpose} e \texttt{occupancy\_type}, ambos com código 1.
+O resultado vem de \texttt{action\_taken}. O código 1 significa que o
+financiamento foi concedido, o 2 que o pedido foi aprovado mas a oferta
+não foi aceita e o 3 que houve recusa. Juntamos os códigos 1 e 2 na
+classe de aprovação e usamos o 3 na classe de recusa~\cite{ffiec:lar}.
+O arquivo de 2017 ficou fora por ter um formato diferente do usado na série.
+
+O notebook 03 abriu os CSVs diretamente nos ZIPs e processou lotes de
+100 mil linhas até percorrer os arquivos inteiros. Dos 137.678.531
+registros lidos, 36.040.435 atenderam aos filtros. Verificamos se cada
+um dos 18 campos continha um valor válido, como um código aceito ou um
+número dentro das regras da análise. Dos pedidos elegíveis, 7.971.229
+tinham pelo menos um campo inválido ou indisponível. Os 28.069.206 pedidos
+válidos representam 77,88\% dos elegíveis e foram
+gravados em um Parquet por ano, um formato de tabela que permite ler
+apenas as colunas necessárias.
+
+\begin{table}[htbp]\centering
+\caption{Pedidos elegíveis antes e depois da validação dos 18 campos.}
+\label{tab:base}
+\begin{tabular}{rrrr}
+\toprule Ano & Elegíveis & Excluídos & Válidos\\ \midrule
+2018 & 4.605.550 & 949.908 & 3.655.642\\
+2019 & 4.743.307 & 1.018.891 & 3.724.416\\
+2020 & 5.204.454 & 1.128.643 & 4.075.811\\
+2021 & 5.480.901 & 1.174.645 & 4.306.256\\
+2022 & 4.611.056 & 1.042.107 & 3.568.949\\
+2023 & 3.772.167 & 887.185 & 2.884.982\\
+2024 & 3.794.116 & 883.474 & 2.910.642\\
+2025 & 3.828.884 & 886.376 & 2.942.508\\ \midrule
+Total & 36.040.435 & 7.971.229 & 28.069.206\\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{O que entra em A, B e C?}
+
+Dos 18 campos, dois servem para filtrar e um dá a resposta. Os outros 15
+podem entrar na previsão. A contém 12 campos: renda anual, faixa etária,
+relação dívida/renda, valor solicitado, prazo, modalidade de crédito,
+prioridade da garantia, valor do imóvel, método de construção, número
+de unidades habitacionais, ano e código da instituição que informou o
+registro (\texttt{lei}). Unidades são moradias, como os apartamentos de
+um prédio. A reúne o perfil do solicitante e o contexto do pedido.
+
+B contém \texttt{derived\_race} e \texttt{derived\_ethnicity}. Eles são
+campos separados. Uma ficha pode indicar raça negra e etnia hispânica ou
+latina ao mesmo tempo. As categorias derivadas podem incorporar informações
+do co-solicitante. Usamos os rótulos publicados pelo HMDA, que tem categorias
+próprias para pedidos conjuntos e múltiplas raças. A categoria brasileira
+parda segue outra classificação~\cite{ffiec:lar}.
+
+C contém \texttt{tract\_to\_msa\_income\_percentage}. Suponha que a renda
+familiar mediana da região de referência seja 100 mil dólares por ano.
+Se a mediana no setor do imóvel for 67 mil dólares, C vale 67\%. Se for
+143 mil dólares no setor de outro imóvel, C vale 143\%. A renda declarada
+pela pessoa pode continuar igual em A. Quem mudou foi a área do imóvel.
+Esses percentuais descrevem a região e não representam uma renda mínima
+para conseguir crédito~\cite{ffiec:lar,ffiec:censo}. O modelo recebe o
+percentual original. Para apresentar as taxas, separamos os pedidos em
+quatro faixas: abaixo de 50\%, de 50\% a menos de 80\%, de 80\% a menos de
+120\% e 120\% ou mais.
+
+\subsection{Como os modelos foram treinados e testados?}
+
+Separamos 19.648.433 pedidos para treino, 5.613.875 para validação e
+2.806.898 para teste, aproximadamente 70\%, 20\% e 10\%. O sorteio foi
+feito por classe dentro de cada lote de cada ano, para manter proporções
+parecidas de aprovados e recusados nas três partes. Usamos a semente 42
+para repetir a divisão. O notebook 04 usa as mesmas partições para
+comparar A, A+B, A+C e A+B+C, com pedidos dos oito anos no treino.
+
+A regressão logística combina as informações com pesos aprendidos e dá
+a cada pedido uma pontuação de aprovação entre zero e um. A versão
+incremental atualiza os pesos conforme recebe novos lotes. Transformamos
+categorias em indicadores, como se o financiamento é convencional, e
+colocamos os números em escalas comparáveis na regressão. Essas regras
+são definidas apenas com os dados de treino. A floresta em blocos usa
+100 árvores por combinação. Cada árvore aprende uma sequência de
+perguntas a partir de uma amostra sorteada com reposição de seu bloco,
+que reúne pedidos de vários anos. A pontuação final é a média das árvores.
+
+Na validação, escolhemos o ponto de corte que maximiza a média dos
+percentuais de acerto nas aprovações e nas recusas. Imagine uma ficha com pontuação de 0,72.
+Com corte de 0,70 a previsão é aprovação. Com corte de 0,75 é recusa.
+Cada combinação de método e campos recebe um corte, usado para todos os
+anos e grupos no teste.
+
+A \textbf{ROC-AUC}, área sob a curva ROC, mede a capacidade de dar
+pontuações de aprovação mais altas a pedidos aprovados do que a
+recusados. A \textbf{PR-AUC para recusas}, área sob a curva de precisão
+e sensibilidade, resume o equilíbrio entre encontrar recusas e evitar
+que aprovações sejam sinalizadas como recusas, considerando vários cortes.
+A \textbf{acurácia balanceada} é a média entre o percentual de aprovações
+identificadas e o percentual de recusas identificadas no corte escolhido.
+
+A recusa \textbf{observada} vem do HMDA. A recusa \textbf{prevista} vem
+do modelo. A diferença entre taxas é chamada de \textbf{hiato}. Se um
+grupo tem 20\% de recusa e outro 10\%, o hiato é de 10 pontos percentuais
+(p.p.). Comparamos pedidos do grupo negro com o branco e do grupo
+hispânico ou latino com o não hispânico ou latino.
+
+Também sorteamos 2.500 perfis do teste por ano e repetimos cada ficha
+em 12 cenários, combinando três categorias de raça, duas de etnia e
+dois níveis de C (67\% e 143\%). Em cada cópia, os campos de A ficaram
+fixos. As previsões foram feitas pelos modelos A+B+C, com o mesmo
+corte em todos os cenários de cada modelo.
+
+\section{Resultados e discussão}
+\subsection{Desempenho com os oito anos juntos}
+
+O teste conjunto teve 10,59\% de recusas observadas. Na
+Tabela~\ref{tab:modelos}, acrescentar B a A elevou a ROC-AUC de 0,8104
+para 0,8160 na regressão e de 0,8035 para 0,8064 na floresta.
+Acrescentar apenas C elevou a ROC-AUC em 0,0009 na regressão e reduziu
+em 0,0032 na floresta. O ganho de C nessa métrica foi pequeno e dependeu
+do método. A regressão completa liderou em ROC-AUC. A floresta A liderou
+em PR-AUC para recusas e a floresta A+B em acurácia balanceada.
+Todos os modelos previram mais recusas do que as registradas, com taxas
+de 19,16\% a 23,17\%. A Figura~\ref{fig:desempenho} mostra as três
+métricas no teste de cada ano.
+
+\begin{table}[htbp]\centering\small
+\caption{Desempenho no teste conjunto. ABal significa acurácia balanceada.}
+\label{tab:modelos}
+\begin{tabular}{llrrrr}
+\toprule Modelo & Campos & ROC-AUC & PR-AUC & ABal & Recusa prev.\\ \midrule
+Regressão & A     & 0,8104 & 0,5302 & 0,7345 & 20,50\%\\
+Regressão & A+B   & 0,8160 & 0,5362 & 0,7392 & 21,62\%\\
+Regressão & A+C   & 0,8114 & 0,5307 & 0,7351 & 21,32\%\\
+Regressão & A+B+C & \textbf{0,8165} & 0,5364 & 0,7396 & 22,73\%\\
+Floresta & A      & 0,8035 & \textbf{0,5395} & 0,7383 & 19,16\%\\
+Floresta & A+B    & 0,8064 & 0,5389 & \textbf{0,7409} & 20,80\%\\
+Floresta & A+C    & 0,8003 & 0,5389 & 0,7391 & 19,32\%\\
+Floresta & A+B+C  & 0,8073 & 0,5317 & 0,7361 & 23,17\%\\ \bottomrule
+\end{tabular}
+\end{table}
+\grafico{desempenho_por_ano.png}{ROC-AUC, PR-AUC para recusas e acurácia balanceada nos pedidos reservados por ano. Em cada painel, valores maiores indicam melhor desempenho naquela medida.}{fig:desempenho}
+
+\subsection{Diferenças entre grupos ao longo do tempo}
+
+No teste conjunto, o hiato de recusa observada foi de 9,66 p.p. entre
+pedidos negros e brancos e de 4,16 p.p. entre pedidos hispânicos ou
+latinos e não hispânicos ou latinos. Na regressão, o hiato racial
+\emph{previsto} passou de 11,13 p.p. em A para 28,11 p.p. em A+B e
+29,56 p.p. em A+B+C. Na floresta, passou de 9,17 para 30,78 e 40,16 p.p.,
+respectivamente. Mesmo em A há diferenças, pois os grupos podem ter
+perfis distintos nas informações que o modelo recebe.
+
+A Tabela~\ref{tab:tempo} e as Figuras~\ref{fig:raca} e~\ref{fig:etnia}
+separam decisões registradas e previsões. O hiato racial observado
+oscilou e passou de 8,78 p.p. em 2018 para 11,47 p.p. em 2025, aumento
+de 2,69 p.p. entre os extremos. O hiato étnico observado passou de
+4,31 para 4,57 p.p. No mesmo período, o hiato racial previsto pela
+regressão completa caiu de 34,44 para 28,89 p.p. Portanto, a evolução
+das previsões pode seguir uma direção diferente da observada na base.
+
+\begin{table}[htbp]\centering
+\caption{Hiatos de recusa em pontos percentuais. Previsões da regressão A+B+C.}
+\label{tab:tempo}
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{Negro menos branco} &
+\multicolumn{2}{c}{Latino menos não latino}\\
+Ano & Observado & Previsto & Observado & Previsto\\ \midrule
+2018 & 8,78 & 34,44 & 4,31 & 17,51\\
+2019 & 8,42 & 28,38 & 3,55 & 15,04\\
+2020 & 9,65 & 32,52 & 3,86 & 15,15\\
+2021 & 8,90 & 26,42 & 3,19 & 13,38\\
+2022 & 9,55 & 29,11 & 4,50 & 16,48\\
+2023 & 10,52 & 27,63 & 4,55 & 17,60\\
+2024 & 10,00 & 29,18 & 4,54 & 18,20\\
+2025 & 11,47 & 28,89 & 4,57 & 18,50\\ \bottomrule
+\end{tabular}
+\end{table}
+\grafico{disparidade_racial_por_ano.png}{Diferença de recusa entre pedidos de pessoas negras e brancas. Valores positivos indicam taxa de recusa maior no primeiro grupo.}{fig:raca}
+\grafico{disparidade_etnica_por_ano.png}{Diferença de recusa entre pedidos hispânicos ou latinos e não hispânicos ou latinos. Valores positivos indicam taxa de recusa maior no primeiro grupo.}{fig:etnia}
+
+\subsection{O que muda na previsão para a mesma ficha?}
+
+A Tabela~\ref{tab:cenarios} agrega 20 mil perfis, com 2.500 por ano.
+Cada número indica quantas fichas, em porcentagem, ficaram acima do
+corte de aprovação. Na regressão, trocar apenas a categoria branca
+pela negra reduziu a aprovação prevista de 79,00\% para 57,45\%.
+Trocar apenas para a categoria indígena americano ou nativo do Alasca
+reduziu para 67,88\%. Alterar apenas a etnia para hispânica ou latina
+reduziu para 69,83\%. Já alterar somente C de 67\% para 143\% aumentou
+para 82,56\% no cenário de referência. Mudando raça, etnia e renda da
+área juntas, a aprovação prevista no cenário negro, latino e de área
+com C de 143\% foi de 48,51\% na regressão e 42,72\% na floresta.
+
+\begin{table}[htbp]\centering\small
+\caption{Aprovação prevista em cenários com A fixo. Cada linha repete os mesmos perfis.}
+\label{tab:cenarios}
+\begin{tabularx}{\linewidth}{Xlrrr}
+\toprule Raça & Etnia & C & Regressão & Floresta\\ \midrule
+Branca & Não latina & 67\% & 79,00\% & 81,98\%\\
+Negra & Não latina & 67\% & 57,45\% & 47,82\%\\
+Indígena americano ou nativo do Alasca & Não latina & 67\% & 67,88\% & 66,48\%\\
+Branca & Latina & 67\% & 69,83\% & 70,82\%\\
+Branca & Não latina & 143\% & 82,56\% & 83,49\%\\
+Negra & Latina & 143\% & 48,51\% & 42,72\%\\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Recusa no grupo negro por renda da área}
+
+Entre os 271.983 pedidos do grupo negro no teste conjunto, a recusa
+observada foi de 21,85\% em setores abaixo de 50\% da referência regional
+(16.878 pedidos), 21,44\% na faixa de 50\% a menos de 80\% (69.214),
+19,54\% na faixa de 80\% a menos de 120\% (118.120) e 15,63\% na faixa
+de 120\% ou mais (67.771). A taxa da faixa superior ficou 6,22 p.p.
+abaixo da inferior. A Figura~\ref{fig:faixas} separa as taxas registradas
+e as previstas por ano e faixa. Essas taxas comparam pedidos reais
+distintos, que podem ter renda individual, imóvel e financiamento
+diferentes. A Tabela~\ref{tab:cenarios} responde separadamente à pergunta
+sobre o comportamento dos modelos com o mesmo perfil.
+
+\grafico{recusas_negras_por_faixa_e_ano.png}{Recusas entre pedidos do grupo negro por faixa da renda relativa da área. O painel observado usa decisões registradas. Os outros mostram a classificação dos modelos.}{fig:faixas}
+
+\section{Limitações}
+
+Os resultados abrangem pedidos com decisão conhecida e os 18 campos
+válidos. A exclusão de quase oito milhões de pedidos elegíveis pode
+mudar a composição dos grupos. As taxas também podem variar conforme
+o tipo de pedido, as instituições participantes e o contexto econômico.
+Esses fatores não foram isolados e o estudo não estima o efeito
+causal de raça, etnia ou renda da área na decisão de um banco.
+
+Nas simulações, algumas combinações de características podem ser raras.
+As taxas simuladas medem a resposta dos modelos a alterações nas entradas.
+Como o treino inclui pedidos de todos os oito anos, o teste anual
+compara fichas reservadas no período estudado. Para medir desempenho
+no futuro seria preciso reservar um ano inteiro antes do treinamento.
+
+\section{Conclusão}
+
+Acrescentar raça e etnia elevou pouco a ROC-AUC e ampliou a diferença
+de recusa entre grupos nas previsões. A renda da área teve efeito
+pequeno na ROC-AUC quando acrescentada sozinha, mas alterou previsões
+nas fichas simuladas. Entre 2018 e 2025, a diferença de recusa registrada
+entre os grupos negro e branco oscilou e terminou maior. Esse resultado
+descreve a disparidade observada. A investigação de suas causas exigiria
+outro desenho de pesquisa. A Tabela~\ref{tab:respostas} reúne as respostas.
+
+\begin{table}[htbp]\small
+\caption{Respostas às perguntas de pesquisa e evidências.}
+\label{tab:respostas}
+\begin{tabularx}{\linewidth}{@{}p{.30\linewidth}X@{}}
+\toprule Pergunta & Resposta\\ \midrule
+1. O que distingue aprovações de recusas entre pedidos com renda semelhante? &
+A regressão com A alcançou ROC-AUC de 0,8104 (Tabela~\ref{tab:modelos}). Essa métrica avalia o conjunto de campos. A comparação de cada característica entre aprovações e recusas dentro de faixas de renda declarada ainda está em aberto.\\ \addlinespace
+2. Como raça e etnia alteram as previsões? &
+Com A+B, o hiato racial previsto na regressão passou de 11,13 para 28,11 p.p. Na simulação, trocar somente a etnia reduziu a aprovação prevista de 79,00\% para 69,83\% na regressão. Tabela~\ref{tab:cenarios} e hiatos agregados no texto.\\ \addlinespace
+3. A renda da área muda a previsão para o mesmo perfil? &
+Ao elevar C de 67\% para 143\%, a aprovação prevista no cenário de referência subiu de 79,00\% para 82,56\% na regressão e de 81,98\% para 83,49\% na floresta. Tabela~\ref{tab:cenarios}.\\ \addlinespace
+4. O que muda ao juntar todas as informações? &
+A+B+C teve a maior ROC-AUC na regressão e ampliou o hiato racial previsto em relação a A+B nos dois métodos. Tabela~\ref{tab:modelos} e hiatos agregados no texto.\\ \addlinespace
+5. Como as diferenças evoluíram no período? &
+Entre 2018 e 2025, o hiato observado aumentou 2,69 p.p. entre pedidos negros e brancos e 0,26 p.p. entre pedidos latinos e não latinos, com oscilações. Figuras~\ref{fig:raca} e~\ref{fig:etnia}.\\ \addlinespace
+6. Qual foi a diferença em cada ano? &
+A Tabela~\ref{tab:tempo} compara decisões registradas e previsões da regressão A+B+C nos oito anos. Em 2025, o hiato racial observado foi de 11,47 p.p. e o previsto pela regressão foi de 28,89 p.p. As Figuras~\ref{fig:raca} e~\ref{fig:etnia} mostram também a floresta.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Reprodutibilidade}
+Os notebooks 03 e 04 e os relatórios estão no
+\href{https://github.com/Luskahz/hmda-credit-fairness}{repositório do projeto}.
+A pasta \texttt{reports/local/hmda\_multiano} reúne métricas gerais e anuais,
+taxas por grupo, hiatos, cenários com perfis fixos e gráficos. O arquivo
+\texttt{particoes\_por\_ano.csv} registra a divisão de treino, validação e teste.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+\end{document}

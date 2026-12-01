@@ -91,3 +91,15 @@ Para a rodada multiano, execute o notebook 03 para gerar os Parquets anuais e as
 Em 26/11/2026. conferimos a conclusão da rodada local dos notebooks 03 e 04 para 2018 a 2025. Os oito Parquets foram gravados e os relatórios e gráficos finais saíram em `reports/local/hmda_multiano/` por volta das 22h19. Foram 28.069.206 pedidos válidos (19.648.433 no treino. 5.613.875 na validação e 2.806.898 no teste). com oito combinações no relatório geral e 64 linhas no relatório por ano.
 
 O objetivo imediato da rodada multiano foi concluído. O registro versionado inclui a saída do notebook 04, os relatórios agregados e gráficos da rodada local, e `particoes_por_ano.csv`, que o notebook 04 precisa ler junto com os oito Parquets para repetir o treino em outro computador.
+
+Em 30/11/2026, o artigo foi reescrito com a rodada HMDA de 2018 a 2025. Ele usa 28.069.206 pedidos válidos, quatro gráficos versionados e uma tabela de conclusão com sete perguntas. O hiato de recusa observada entre os grupos negro e branco passou de 8,78 para 11,47 pontos percentuais. A regressão completa teve a maior ROC-AUC (0,8165). As menções anteriores neste documento ao artigo de 2024 registram a fase histórica do estudo. [Artigo atual](../artigo.tex)
+
+A conferência do PDF da rodada multiano confirmou cinco tabelas e quatro figuras. As figuras são carregadas de reports/local/hmda_multiano/ ao compilar artigo.tex.
+
+O pacote local artigo-overleaf.zip reúne artigo.tex, referencias.bib, os dois arquivos do modelo SBC e os quatro PNGs nos caminhos esperados pelo LaTeX. No Overleaf, o documento principal é artigo.tex.
+
+Os oito arquivos para envio manual ao Overleaf também estão em `artigo-overleaf/`, com o documento principal na raiz e os PNGs na subpasta `reports/local/hmda_multiano/`.
+
+O artigo agora traz seis perguntas na introdução e na conclusão. A comparação de aprovações e recusas dentro de faixas de renda declarada segue em aberto. A cópia em artigo-overleaf/ foi atualizada.
+
+O roteiro de cinco minutos divide a apresentação entre João (ideia, base e método) e Lucas (resultados, conclusão e limitações). [Roteiro do pitch](roteiro-pitch-hmda.md)
