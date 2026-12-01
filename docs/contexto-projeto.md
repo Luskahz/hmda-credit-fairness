@@ -103,3 +103,5 @@ Os oito arquivos para envio manual ao Overleaf também estão em `artigo-overlea
 O artigo agora traz seis perguntas na introdução e na conclusão. A comparação de aprovações e recusas dentro de faixas de renda declarada segue em aberto. A cópia em artigo-overleaf/ foi atualizada.
 
 O roteiro de cinco minutos divide a apresentação entre João (ideia, base e método) e Lucas (resultados, conclusão e limitações). [Roteiro do pitch](roteiro-pitch-hmda.md)
+
+O roteiro do pitch ganhou exemplos falados sobre validação dos campos, renda da área, ponto de corte, simulação das fichas e evolução anual. A divisão entre João e Lucas foi mantida.
